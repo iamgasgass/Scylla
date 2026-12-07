@@ -17,10 +17,14 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    name: Build, verify and test
+    # Runner GitHub con l'Xcode più recente (macOS 27, Xcode 27.x).
+    runs-on: xcode-27
+    timeout-minutes: 45
 
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+      # Major minima accettata: la build fallisce se il runner offrisse un Xcode più vecchio.
+      MIN_XCODE_MAJOR: "27"
       PROJECT: Scylla.xcodeproj
       SCHEME: Scylla
       CONFIGURATION: Release
@@ -31,24 +35,55 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Verify Xcode
+      - name: Select the latest stable Xcode
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            LATEST="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
-            if [ -z "$LATEST" ]; then
-              echo "::error::No Xcode installation found on this runner."
-              exit 1
+          # Elenca le installazioni reali (non i symlink), esclude beta e RC, sceglie la versione più alta.
+          BEST_VERSION=""
+          BEST_PATH=""
+          while IFS= read -r APP; do
+            case "$(basename "$APP")" in *[Bb]eta*|*_RC*|*_rc*) continue ;; esac
+            VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || true)"
+            [ -n "$VERSION" ] || continue
+            echo "Found Xcode $VERSION at $APP"
+            if [ -z "$BEST_VERSION" ] || [ "$(printf '%s\n%s\n' "$BEST_VERSION" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ]; then
+              BEST_VERSION="$VERSION"
+              BEST_PATH="$APP"
             fi
-            echo "Pinned Xcode not found, falling back to $LATEST"
-            echo "DEVELOPER_DIR=$LATEST/Contents/Developer" >> "$GITHUB_ENV"
-            export DEVELOPER_DIR="$LATEST/Contents/Developer"
+          done < <(find /Applications -maxdepth 1 -type d -name 'Xcode*.app' | sort)
+
+          if [ -z "$BEST_PATH" ]; then
+            echo "::error::No stable Xcode installation found on this runner"
+            exit 1
           fi
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          if [ "${BEST_VERSION%%.*}" -lt "$MIN_XCODE_MAJOR" ]; then
+            echo "::error::Latest Xcode on this runner is $BEST_VERSION, but Xcode $MIN_XCODE_MAJOR or newer is required"
+            exit 1
+          fi
+
+          sudo xcode-select --switch "$BEST_PATH/Contents/Developer"
+          echo "DEVELOPER_DIR=$BEST_PATH/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$BEST_PATH/Contents/Developer"
+
+          XCODE="$(xcodebuild -version | tr '\n' ' ')"
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
+          SWIFT="$(xcrun swift --version 2>&1 | head -n 1)"
+          echo "Selected: $XCODE"
+          echo "iOS SDK: $IOS_SDK"
+          echo "$SWIFT"
+          {
+            echo "### Toolchain"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Xcode | $XCODE |"
+            echo "| iOS SDK | $IOS_SDK |"
+            echo "| Swift | $SWIFT |"
+            echo "| macOS | $(sw_vers -productVersion) |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install XcodeGen
         shell: bash
@@ -171,7 +206,7 @@ jobs:
 
       - name: Upload IPA
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Scylla-Unsigned-IPA
           path: ${{ env.IPA }}
@@ -183,24 +218,34 @@ jobs:
         run: |
           set -uo pipefail
           LOG="$BUILD_DIR/logs/xcodebuild-test.log"
-          SIMULATOR_ID="$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
+          SIMULATOR="$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
           data = json.load(sys.stdin)["devices"]
-          ios = sorted((k for k in data if ".SimRuntime.iOS-" in k),
-                       key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[1].split("-")], reverse=True)
-          for runtime in ios:
-              if int(runtime.rsplit("iOS-", 1)[1].split("-")[0]) < 26:
+          def version(runtime):
+              return [int(x) for x in runtime.rsplit("iOS-", 1)[1].split("-")]
+          runtimes = sorted((k for k in data if ".SimRuntime.iOS-" in k), key=version, reverse=True)
+          for runtime in runtimes:
+              if version(runtime)[0] < 26:
                   continue
-              for device in data[runtime]:
-                  if device["name"].startswith("iPhone"):
-                      print(device["udid"]); sys.exit(0)
+              phones = [d for d in data[runtime] if d["name"].startswith("iPhone")]
+              def rank(device):
+                  # Preferisce gli iPhone numerati più recenti (es. "iPhone 18 Pro") ai modelli particolari.
+                  match = re.match(r"iPhone (\d+)", device["name"])
+                  return (0, -int(match.group(1)), device["name"]) if match else (1, 0, device["name"])
+              phones.sort(key=rank)
+              if phones:
+                  label = "{} (iOS {})".format(phones[0]["name"], ".".join(map(str, version(runtime))))
+                  print(phones[0]["udid"] + "\t" + label)
+                  sys.exit(0)
           ')"
+          SIMULATOR_ID="$(printf '%s' "$SIMULATOR" | cut -f1)"
+          SIMULATOR_NAME="$(printf '%s' "$SIMULATOR" | cut -f2)"
           if [ -z "$SIMULATOR_ID" ]; then
             echo "::error::No iOS 26+ iPhone simulator available on this runner"
             xcrun simctl list runtimes
             exit 1
           fi
-          echo "Testing on simulator $SIMULATOR_ID"
+          echo "Testing on $SIMULATOR_NAME [$SIMULATOR_ID]"
           xcodebuild test \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
@@ -210,6 +255,13 @@ jobs:
             2>&1 | tee "$LOG"
           STATUS=${PIPESTATUS[0]}
           grep -E "Test Suite '.*' (passed|failed)|Executed [0-9]+ tests" "$LOG" | tail -n 20 || true
+          {
+            echo "### Unit test"
+            echo ""
+            echo "Simulatore: $SIMULATOR_NAME"
+            echo ""
+            grep -E "Executed [0-9]+ tests" "$LOG" | tail -n 1 | sed 's/^/    /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ "$STATUS" -ne 0 ]; then
             grep -nE "error:|failed|XCTAssert" "$LOG" | head -n 100 || true
             exit "$STATUS"
@@ -217,7 +269,7 @@ jobs:
 
       - name: Upload build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Scylla-Build-Log
           path: ${{ env.BUILD_DIR }}/logs/
