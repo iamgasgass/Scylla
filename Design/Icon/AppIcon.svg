@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+      <clipPath id="aboveSea">
+        <path d="M -20 -20 L 1060 -20 L 1060 864 C 930 830 830 830 700 864 S 470 898 340 864 S 110 830 -20 864 Z"/>
+      </clipPath>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#11414B"/>
+        <stop offset="0.6" stop-color="#071A20"/>
+        <stop offset="1" stop-color="#03090B"/>
+      </linearGradient>
+      <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#062027"/>
+        <stop offset="1" stop-color="#020607"/>
+      </linearGradient>
+      <radialGradient id="glow" cx="0.5" cy="0.52" r="0.40">
+        <stop offset="0" stop-color="#5BF0CF" stop-opacity="0.30"/>
+        <stop offset="1" stop-color="#5BF0CF" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="impact" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#CFFFEF" stop-opacity="0.85"/>
+        <stop offset="0.45" stop-color="#5BF0CF" stop-opacity="0.35"/>
+        <stop offset="1" stop-color="#5BF0CF" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="neck" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#0F8F92"/>
+        <stop offset="1" stop-color="#86F8D8"/>
+      </linearGradient>
+      <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFFFFF"/>
+        <stop offset="1" stop-color="#CFFFEF"/>
+      </linearGradient>
+      <filter id="boltGlow" x="-60%" y="-30%" width="220%" height="160%">
+        <feGaussianBlur stdDeviation="16" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.5"/>
+      </filter>
+    </defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<rect width="1024" height="1024" fill="url(#glow)"/>
+<g clip-path="url(#aboveSea)"><g filter="url(#shadow)">
+      <path d="M 166.5 795.4 L 132.7 800.9 L 151.0 741.6 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 142.4 697.0 L 103.8 696.9 L 136.8 641.3 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 136.4 595.0 L 94.2 586.8 L 141.9 539.2 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 151.9 492.5 L 109.0 472.3 L 171.4 440.0 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 185.6 402.7 L 139.3 379.7 L 206.6 350.7 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 225.0 310.0 L 179.3 277.3 L 254.3 262.2 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M 352 1010 C 180 870 136 624 194 474 C 229 384 268 262 330 246" fill="none" stroke="url(#neck)" stroke-width="78" stroke-linecap="round"/>
+      <g transform="translate(330 246) rotate(24) scale(1.22)">
+        <path d="M -38 -24 C -32 -48 0 -56 26 -50 C 44 -46 52 -38 66 -33 C 90 -26 112 -18 124 -10 C 128 -7 127 -2 121 -1 L 56 4 L 108 26 C 112 29 109 34 103 35 C 66 42 22 46 -4 41 C -32 35 -44 6 -38 -24 Z" fill="#86F8D8"/>
+        <path d="M 100 -0.5 L 113 -1 L 107 15 Z" fill="#F4FFFB"/>
+        <path d="M 84 16 L 96 21 L 88 5 Z" fill="#F4FFFB"/>
+        <circle cx="24" cy="-21" r="10" fill="#05232B"/>
+      </g>
+      <path d="M 857.5 795.4 L 891.3 800.9 L 873.0 741.6 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 881.6 697.0 L 920.2 696.9 L 887.2 641.3 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 887.6 595.0 L 929.8 586.8 L 882.1 539.2 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 872.1 492.5 L 915.0 472.3 L 852.6 440.0 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 838.4 402.7 L 884.7 379.7 L 817.4 350.7 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+<path d="M 799.0 310.0 L 844.7 277.3 L 769.7 262.2 Z" fill="#1FB9AE" stroke="#1FB9AE" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M 672 1010 C 844 870 888 624 830 474 C 795 384 756 262 694 246" fill="none" stroke="url(#neck)" stroke-width="78" stroke-linecap="round"/>
+      <g transform="translate(694 246) scale(-1 1) rotate(24) scale(1.22)">
+        <path d="M -38 -24 C -32 -48 0 -56 26 -50 C 44 -46 52 -38 66 -33 C 90 -26 112 -18 124 -10 C 128 -7 127 -2 121 -1 L 56 4 L 108 26 C 112 29 109 34 103 35 C 66 42 22 46 -4 41 C -32 35 -44 6 -38 -24 Z" fill="#86F8D8"/>
+        <path d="M 100 -0.5 L 113 -1 L 107 15 Z" fill="#F4FFFB"/>
+        <path d="M 84 16 L 96 21 L 88 5 Z" fill="#F4FFFB"/>
+        <circle cx="24" cy="-21" r="10" fill="#05232B"/>
+      </g></g></g>
+<path d="M -20 858 C 110 824 210 824 340 858 S 570 892 700 858 S 930 824 1060 858 L 1060 1060 L -20 1060 Z" fill="url(#water)"/>
+<path d="M -20 858 C 110 824 210 824 340 858 S 570 892 700 858 S 930 824 1060 858" fill="none" stroke="#3FD6C0" stroke-width="16" stroke-linecap="round" opacity="0.75"/>
+<path d="M -20 914 C 110 880 210 880 340 914 S 570 948 700 914 S 930 880 1060 914" fill="none" stroke="#3FD6C0" stroke-width="12" stroke-linecap="round" opacity="0.42"/>
+<path d="M -20 966 C 110 932 210 932 340 966 S 570 1000 700 966 S 930 932 1060 966" fill="none" stroke="#3FD6C0" stroke-width="8" stroke-linecap="round" opacity="0.22"/>
+<ellipse cx="472" cy="880" rx="120" ry="26" fill="url(#impact)"/>
+<path d="M 486 352 L 566 352 L 528 544 L 606 544 L 470 884 L 502 624 L 424 624 Z" fill="url(#bolt)" filter="url(#boltGlow)" stroke="url(#bolt)" stroke-width="6" stroke-linejoin="round"/>
+</svg>

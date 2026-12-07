@@ -1,6 +1,6 @@
 //
 //  AppGlassBackground.swift
-//  Gass iManager
+//  Scylla
 //
 //  Sfondo identico a quello di GetMoreRam (GlassUI.swift → AppGlassBackground),
 //  copiato letteralmente e usato in tutte le schermate dell'app.

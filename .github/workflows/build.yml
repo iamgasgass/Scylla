@@ -1,4 +1,4 @@
-name: Build Gass iManager IPA
+name: Build Scylla IPA
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gass-imanage-${{ github.ref }}
+  group: scylla-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,12 +21,13 @@ jobs:
 
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
-      SCHEME: Gass iManager
+      PROJECT: Scylla.xcodeproj
+      SCHEME: Scylla
       CONFIGURATION: Release
-      APP_NAME: Gass iManager
-      EXPECTED_BUNDLE_ID: com.iamgasgass.gassimanager
+      APP_NAME: Scylla
+      EXPECTED_BUNDLE_ID: com.iamgasgass.scylla
       BUILD_DIR: ${{ github.workspace }}/build
-      IPA: ${{ github.workspace }}/Gass-iManager-Unsigned.ipa
+      IPA: ${{ github.workspace }}/Scylla-Unsigned.ipa
 
     steps:
       - name: Checkout
@@ -61,9 +62,9 @@ jobs:
         run: |
           set -euo pipefail
           xcodegen generate --spec project.yml
-          xcodebuild -project "Gass iManager.xcodeproj" -list
+          xcodebuild -project "$PROJECT" -list
 
-      - name: Build Gass iManager
+      - name: Build Scylla
         shell: bash
         run: |
           set -uo pipefail
@@ -73,7 +74,7 @@ jobs:
 
           xcodebuild \
             clean build \
-            -project "Gass iManager.xcodeproj" \
+            -project "$PROJECT" \
             -scheme "$SCHEME" \
             -configuration "$CONFIGURATION" \
             -sdk iphoneos \
@@ -99,7 +100,7 @@ jobs:
             exit "$STATUS"
           fi
 
-      - name: Verify Gass iManager bundle
+      - name: Verify Scylla bundle
         shell: bash
         run: |
           set -euo pipefail
@@ -138,12 +139,18 @@ jobs:
           file "$BINARY"
           lipo -info "$BINARY"
 
-          ICON_METADATA="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' "$INFO" 2>/dev/null || true)"
-          if [ -n "$ICON_METADATA" ]; then
-            printf '%s\n' "$ICON_METADATA"
-          else
-            echo "::warning::CFBundleIcons is not present. No AppIcon asset catalog is configured; continuing without making this a build failure."
+          ICON_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$INFO" 2>/dev/null || true)"
+          if [ "$ICON_NAME" != "AppIcon" ]; then
+            echo "::error::App icon missing from Info.plist (CFBundleIconName='$ICON_NAME', expected AppIcon)"
+            exit 1
           fi
+          test -f "$APP/Assets.car" || { echo "::error::Assets.car missing: the asset catalog was not compiled"; exit 1; }
+          ls "$APP"/AppIcon*.png >/dev/null 2>&1 || { echo "::error::No AppIcon*.png rendition in the bundle"; exit 1; }
+          echo "App icon: $ICON_NAME"
+          ls -1 "$APP"/AppIcon*.png
+
+          /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$INFO" >/dev/null 2>&1 \
+            || { echo "::error::UILaunchScreen missing: the app would run in compatibility mode"; exit 1; }
 
       - name: Create unsigned IPA
         shell: bash
@@ -166,16 +173,53 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Gass-iManager-Unsigned-IPA
+          name: Scylla-Unsigned-IPA
           path: ${{ env.IPA }}
           if-no-files-found: error
           retention-days: 14
+
+      - name: Run unit tests on the iOS Simulator
+        shell: bash
+        run: |
+          set -uo pipefail
+          LOG="$BUILD_DIR/logs/xcodebuild-test.log"
+          SIMULATOR_ID="$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          ios = sorted((k for k in data if ".SimRuntime.iOS-" in k),
+                       key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[1].split("-")], reverse=True)
+          for runtime in ios:
+              if int(runtime.rsplit("iOS-", 1)[1].split("-")[0]) < 26:
+                  continue
+              for device in data[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"]); sys.exit(0)
+          ')"
+          if [ -z "$SIMULATOR_ID" ]; then
+            echo "::error::No iOS 26+ iPhone simulator available on this runner"
+            xcrun simctl list runtimes
+            exit 1
+          fi
+          echo "Testing on simulator $SIMULATOR_ID"
+          xcodebuild test \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "id=$SIMULATOR_ID" \
+            -derivedDataPath "$BUILD_DIR/test" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          grep -E "Test Suite '.*' (passed|failed)|Executed [0-9]+ tests" "$LOG" | tail -n 20 || true
+          if [ "$STATUS" -ne 0 ]; then
+            grep -nE "error:|failed|XCTAssert" "$LOG" | head -n 100 || true
+            exit "$STATUS"
+          fi
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Gass-iManager-Build-Log
-          path: ${{ env.BUILD_DIR }}/logs/xcodebuild.log
+          name: Scylla-Build-Log
+          path: ${{ env.BUILD_DIR }}/logs/
           if-no-files-found: warn
           retention-days: 7

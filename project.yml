@@ -1,4 +1,4 @@
-name: Gass iManager
+name: Scylla
 options:
   bundleIdPrefix: com.iamgasgass
   deploymentTarget:
@@ -13,33 +13,38 @@ packages:
     from: 2.0.0
 
 targets:
-  "Gass iManager":
+  Scylla:
     type: application
     platform: iOS
     deploymentTarget: "26.0"
     sources:
-      - path: GassiManager
+      - path: Scylla
     dependencies:
       - package: AppEntitlements
         product: AppEntitlements
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.iamgasgass.gassimanager
-        PRODUCT_NAME: "Gass iManager"
-        PRODUCT_MODULE_NAME: GassiManager
-        INFOPLIST_KEY_CFBundleDisplayName: "Gass iManager"
-        INFOPLIST_KEY_CFBundleName: "Gass iManager"
-        INFOPLIST_KEY_CFBundleShortVersionString: "1.0.0"
-        INFOPLIST_KEY_CFBundleVersion: "1"
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: com.iamgasgass.scylla
+        PRODUCT_NAME: Scylla
+        PRODUCT_MODULE_NAME: Scylla
+        INFOPLIST_KEY_CFBundleDisplayName: Scylla
+        INFOPLIST_KEY_CFBundleName: Scylla
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         IPHONEOS_DEPLOYMENT_TARGET: "26.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_ENTITLEMENTS: GassiManager/GassiManager.entitlements
+        CODE_SIGN_ENTITLEMENTS: Scylla/Scylla.entitlements
         SUPPORTS_MACCATALYST: NO
         ENABLE_PREVIEWS: YES
       configs:
@@ -49,24 +54,24 @@ targets:
           SWIFT_COMPILATION_MODE: wholemodule
     scheme:
       testTargets:
-        - "Gass iManagerTests"
+        - ScyllaTests
       gatherCoverageData: true
 
-  "Gass iManagerTests":
+  ScyllaTests:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "26.0"
     sources:
-      - path: GassiManagerTests
+      - path: ScyllaTests
     dependencies:
-      - target: "Gass iManager"
+      - target: Scylla
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.iamgasgass.gassimanager.tests
-        PRODUCT_MODULE_NAME: GassiManagerTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.iamgasgass.scylla.tests
+        PRODUCT_MODULE_NAME: ScyllaTests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
         SWIFT_STRICT_CONCURRENCY: complete
         IPHONEOS_DEPLOYMENT_TARGET: "26.0"
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"

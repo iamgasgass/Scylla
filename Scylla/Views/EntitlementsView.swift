@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct ContentView: View {
+struct EntitlementsView: View {
     @State private var statuses: [EntitlementStatus] = []
     @State private var selectedFilter: EntitlementFilter = .all
     @State private var searchText = ""
@@ -107,7 +107,6 @@ struct ContentView: View {
             }
             .refreshable { scan() }
         }
-        .tint(.mint)
     }
 
     private var header: some View {
@@ -132,7 +131,7 @@ struct ContentView: View {
                 .background(.mint.opacity(0.1), in: Capsule())
             }
 
-            Text("Gass iManager")
+            Text("Entitlement")
                 .font(.system(size: 35, weight: .bold, design: .rounded))
                 .tracking(-1.5)
 

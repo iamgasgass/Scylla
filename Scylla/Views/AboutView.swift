@@ -10,11 +10,22 @@ struct AboutView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Image(systemName: "checkmark.shield.fill")
-                            .font(.system(size: 44, weight: .medium))
-                            .foregroundStyle(.mint)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 18)
+                        VStack(spacing: 10) {
+                            Image("AppMark")
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: 88, height: 88)
+                                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .shadow(color: .mint.opacity(0.25), radius: 18)
+                                .accessibilityHidden(true)
+                            Text("Scylla")
+                                .font(.system(size: 22, weight: .bold, design: .rounded))
+                            Text("Versione \(appVersion)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 18)
 
                         Text("Come leggere il risultato")
                             .font(.title2.bold())
@@ -27,7 +38,7 @@ struct AboutView: View {
 
                         Text("Limite importante di iOS")
                             .font(.headline)
-                        Text("Apple non espone alle app iOS un'API pubblica per enumerare tutte le chiavi di entitlement possibili. Gass iManager legge i valori firmati per le chiavi del catalogo incluso nel progetto. Per controllare un'entitlement Apple nuovo o proprietario, aggiungi la sua chiave e il tipo corretto a EntitlementCatalog.swift.")
+                        Text("Apple non espone alle app iOS un'API pubblica per enumerare tutte le chiavi di entitlement possibili. Scylla legge i valori firmati per le chiavi del catalogo incluso nel progetto. Per controllare un'entitlement Apple nuovo o proprietario, aggiungi la sua chiave e il tipo corretto a EntitlementCatalog.swift.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -49,6 +60,13 @@ struct AboutView: View {
                 }
             }
         }
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(version) (\(build))"
     }
 
     private func explanationRow(title: String, detail: String, color: Color) -> some View {

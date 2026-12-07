@@ -1,5 +1,5 @@
 import XCTest
-@testable import GassiManager
+@testable import Scylla
 
 final class EntitlementCatalogTests: XCTestCase {
     func testCatalogContainsUniqueKeys() {
@@ -23,7 +23,7 @@ final class EntitlementCatalogTests: XCTestCase {
         let key = "com.apple.developer.kernel.increased-memory-limit"
         let definition = EntitlementCatalog.definitions.first { $0.key == key }
 
-        XCTAssertNotNil(definition, "Gass iManager deve visualizzare l'entitlement increased-memory-limit.")
+        XCTAssertNotNil(definition, "Scylla deve visualizzare l'entitlement increased-memory-limit.")
         XCTAssertEqual(definition?.kind, .boolean)
     }
 }
