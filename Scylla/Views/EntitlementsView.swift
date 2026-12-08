@@ -90,9 +90,8 @@ struct EntitlementsView: View {
                         showAbout = true
                     } label: {
                         Image(systemName: "info.circle")
-                            .font(.title3)
                     }
-                    .buttonStyle(.glass)
+                    .scyllaToolbarButton()
                     .accessibilityLabel("Informazioni sul rilevamento")
                 }
             }
@@ -189,10 +188,10 @@ struct EntitlementsView: View {
                     Button {
                         scan()
                     } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.subheadline.weight(.semibold))
+                        Label("Ricontrolla", systemImage: "arrow.clockwise")
+                            .labelStyle(.iconOnly)
                     }
-                    .buttonStyle(.glass)
+                    .scyllaGlassButton()
                     .accessibilityLabel("Ripeti scansione")
                 }
             }
@@ -226,9 +225,8 @@ struct EntitlementsView: View {
                     showValues.toggle()
                 } label: {
                     Label(showValues ? "Nascondi valori" : "Mostra valori", systemImage: showValues ? "eye.slash" : "eye")
-                        .font(.caption.weight(.medium))
                 }
-                .buttonStyle(.glass)
+                .scyllaGlassButton()
             }
 
             Picker("Filtra entitlements", selection: $selectedFilter) {

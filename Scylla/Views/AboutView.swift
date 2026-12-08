@@ -56,7 +56,7 @@ struct AboutView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Fine") { dismiss() }
-                        .buttonStyle(.glass)
+                        .scyllaToolbarButton()
                 }
             }
         }

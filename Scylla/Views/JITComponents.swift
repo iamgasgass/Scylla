@@ -5,19 +5,18 @@ import SwiftUI
 extension JITVerdict {
     var color: Color {
         switch self {
-        case .verified, .enabled: .mint
-        case .restricted: .orange
-        case .disabled: .secondary
+        case .active: .mint
+        case .ready: .secondary
+        case .unavailable: .orange
         case .undetermined: .yellow
         }
     }
 
     var symbol: String {
         switch self {
-        case .verified: "bolt.shield.fill"
-        case .enabled: "bolt.fill"
-        case .restricted: "exclamationmark.triangle.fill"
-        case .disabled: "bolt.slash.fill"
+        case .active: "bolt.fill"
+        case .ready: "bolt.slash.fill"
+        case .unavailable: "exclamationmark.triangle.fill"
         case .undetermined: "questionmark.circle.fill"
         }
     }
@@ -25,10 +24,12 @@ extension JITVerdict {
 
 // MARK: - Scheda del verdetto
 
-/// Verdetto in evidenza. Quando il JIT viene rivelato il simbolo rimbalza, la scheda si
-/// illumina e (in `JITView`) parte una vibrazione di conferma.
+/// Verdetto in evidenza con il pulsante «Attiva JIT». Quando il JIT viene rivelato il simbolo
+/// rimbalza, la scheda si illumina e (in `JITView`) parte una vibrazione di conferma.
 struct JITHeroCard: View {
     @Environment(JITMonitor.self) private var monitor
+    @Environment(\.openURL) private var openURL
+    @State private var showStikDebugMissing = false
 
     var body: some View {
         let verdict = monitor.snapshot?.verdict
@@ -59,10 +60,14 @@ struct JITHeroCard: View {
                 symbol(verdict: verdict, accent: accent)
             }
 
-            Text(verdict?.detail ?? "Scylla sta leggendo i flag di firma e mettendo alla prova la memoria eseguibile.")
+            Text(verdict?.detail ?? "Scylla sta leggendo i flag di firma del processo.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let verdict, verdict.canRequestActivation {
+                activation
+            }
 
             Rectangle()
                 .fill(.white.opacity(0.12))
@@ -85,11 +90,10 @@ struct JITHeroCard: View {
                     Button {
                         Task { await monitor.refresh() }
                     } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.subheadline.weight(.semibold))
+                        Label("Ricontrolla", systemImage: "arrow.clockwise")
+                            .labelStyle(.iconOnly)
                     }
-                    .buttonStyle(.glass)
-                    .accessibilityLabel("Ricontrolla ora")
+                    .scyllaGlassButton()
                 }
             }
             .font(.caption)
@@ -102,6 +106,50 @@ struct JITHeroCard: View {
         .shadow(color: .mint.opacity(verdict?.isJITAvailable == true ? 0.35 : 0), radius: 26)
         .animation(.snappy(duration: 0.45), value: verdict)
         .accessibilityElement(children: .contain)
+        .alert("StikDebug non trovato", isPresented: $showStikDebugMissing) {
+            Button("Apri la pagina di StikDebug") { openURL(JITActivation.projectURL) }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Per attivare il JIT serve StikDebug, configurato con il file di abbinamento e la VPN locale. Installalo, aprilo una volta e poi torna qui.")
+        }
+    }
+
+    // MARK: Attivazione
+
+    @ViewBuilder
+    private var activation: some View {
+        if let requestDate = monitor.activationRequestDate {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Richiesta inviata a StikDebug alle \(requestDate.formatted(date: .omitted, time: .standard)). In attesa del JIT…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button(action: requestActivation) {
+                    Label("Riprova", systemImage: "arrow.clockwise")
+                }
+                .scyllaGlassButton()
+            }
+        } else {
+            Button(action: requestActivation) {
+                Label("Attiva JIT", systemImage: "bolt.fill")
+            }
+            .scyllaGlassButton()
+            .accessibilityHint("Chiede a StikDebug di collegare il debugger a Scylla")
+        }
+    }
+
+    private func requestActivation() {
+        guard let url = JITActivation.requestURLForCurrentProcess() else { return }
+        openURL(url) { accepted in
+            if accepted {
+                monitor.activationRequested()
+            } else {
+                monitor.activationRequestFailed()
+                showStikDebugMissing = true
+            }
+        }
     }
 
     private func symbol(verdict: JITVerdict?, accent: Color) -> some View {
@@ -139,7 +187,7 @@ struct JITHeroCard: View {
     }
 }
 
-// MARK: - Prove
+// MARK: - Controlli
 
 enum ProbeTone: Equatable {
     case pass, fail, neutral, warning
@@ -163,7 +211,7 @@ enum ProbeTone: Equatable {
     }
 }
 
-/// Una riga della sezione "Prove": cosa si misura, come, esito e significato.
+/// Una riga della sezione "Controlli": cosa si legge, come, esito e significato.
 struct JITProbeItem: Identifiable, Equatable {
     let id: String
     let symbol: String
@@ -176,11 +224,8 @@ struct JITProbeItem: Identifiable, Equatable {
     static func items(for snapshot: JITSnapshot) -> [JITProbeItem] {
         [
             debuggedItem(snapshot),
-            writeExecuteItem(snapshot),
-            executionItem(snapshot),
             getTaskAllowItem(snapshot),
             tracedItem(snapshot),
-            mapJITItem(snapshot),
             dynamicCodeSigningItem(snapshot),
         ]
     }
@@ -207,41 +252,6 @@ struct JITProbeItem: Identifiable, Equatable {
             outcome: outcome,
             tone: tone,
             explanation: "Il kernel imposta questo flag quando un debugger si collega e non lo toglie più finché l'app resta aperta. È il segno che il JIT è stato attivato."
-        )
-    }
-
-    private static func writeExecuteItem(_ snapshot: JITSnapshot) -> JITProbeItem {
-        let tone: ProbeTone = switch snapshot.writeThenExecute {
-        case .allowed: .pass
-        case .denied: .fail
-        case .allocationFailed: .warning
-        }
-        return JITProbeItem(
-            id: "write-execute",
-            symbol: "memorychip",
-            title: "Memoria resa eseguibile",
-            technique: "mmap RW → mprotect RX",
-            outcome: JITText.describe(snapshot.writeThenExecute),
-            tone: tone,
-            explanation: "La prova decisiva: una pagina appena scritta può diventare codice eseguibile solo se il JIT è attivo."
-        )
-    }
-
-    private static func executionItem(_ snapshot: JITSnapshot) -> JITProbeItem {
-        let tone: ProbeTone = switch snapshot.execution {
-        case .passed: .pass
-        case .mismatch: .warning
-        case .skipped(.noExecutableMemory): .fail
-        case .skipped: .neutral
-        }
-        return JITProbeItem(
-            id: "execution",
-            symbol: "cpu",
-            title: "Codice generato eseguito",
-            technique: "MOVZ W0, #casuale · RET",
-            outcome: JITText.describe(snapshot.execution),
-            tone: tone,
-            explanation: "Scylla scrive una funzione nativa che restituisce un numero casuale, la esegue e confronta il risultato. Avviene una sola volta per avvio, solo se il sistema ha già concesso la memoria eseguibile."
         )
     }
 
@@ -275,19 +285,7 @@ struct JITProbeItem: Identifiable, Equatable {
             technique: "sysctl · P_TRACED",
             outcome: JITText.describe(snapshot.debuggerAttached),
             tone: tone,
-            explanation: "Informativo: molti strumenti attivano il JIT e poi si scollegano. Il JIT resta attivo anche quando questa prova dice No."
-        )
-    }
-
-    private static func mapJITItem(_ snapshot: JITSnapshot) -> JITProbeItem {
-        JITProbeItem(
-            id: "map-jit",
-            symbol: "square.stack.3d.up",
-            title: "Regione MAP_JIT",
-            technique: "mmap RWX · MAP_JIT",
-            outcome: JITText.describe(snapshot.mapJIT),
-            tone: snapshot.mapJIT.isAllowed ? .pass : .neutral,
-            explanation: "Informativo: senza l'entitlement dynamic-codesigning il sistema la rifiuta anche con il JIT attivo."
+            explanation: "Informativo: molti strumenti attivano il JIT e poi si scollegano. Il JIT resta attivo anche quando questo controllo dice No."
         )
     }
 

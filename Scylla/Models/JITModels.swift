@@ -94,7 +94,7 @@ struct CodeSigningFlagInfo: Identifiable, Hashable, Sendable {
     ]
 }
 
-// MARK: - Esiti delle prove
+// MARK: - Letture
 
 /// Lettura che può non riuscire: il motivo viene conservato, mai confuso con un valore.
 enum Reading<Value: Equatable & Sendable>: Equatable, Sendable {
@@ -105,58 +105,6 @@ enum Reading<Value: Equatable & Sendable>: Equatable, Sendable {
         if case .value(let value) = self { return value }
         return nil
     }
-}
-
-/// Esito di una prova sulla memoria eseguibile.
-enum MemoryProbe: Equatable, Sendable {
-    /// Il sistema ha concesso la memoria eseguibile.
-    case allowed
-    /// Il sistema ha rifiutato la protezione eseguibile.
-    case denied(errno: Int32)
-    /// Non è stato possibile allocare nemmeno la pagina di prova.
-    case allocationFailed(errno: Int32)
-
-    var isAllowed: Bool { self == .allowed }
-}
-
-/// Perché la prova di esecuzione non è stata eseguita.
-enum ExecutionSkipReason: Equatable, Sendable {
-    /// Il sistema non ha concesso memoria eseguibile: eseguire sarebbe impossibile.
-    case noExecutableMemory
-    /// Una prova precedente non si è conclusa (l'app è stata chiusa durante l'esecuzione):
-    /// la prova resta sospesa finché l'utente non la riabilita.
-    case blockedAfterInterruption
-    /// Architettura della CPU senza codice di prova.
-    case unsupportedArchitecture
-    /// Funzione di sincronizzazione della cache istruzioni non trovata.
-    case missingCacheFlush
-    /// Impossibile registrare la prova su disco prima di eseguirla: per sicurezza non si esegue.
-    case sentinelUnavailable
-}
-
-/// Esito della prova di esecuzione di codice generato a runtime.
-enum ExecutionProbe: Equatable, Sendable {
-    /// Il codice generato è stato eseguito e ha restituito il valore atteso.
-    case passed(expected: Int32)
-    /// Il codice è stato eseguito ma ha restituito un valore diverso.
-    case mismatch(expected: Int32, returned: Int32)
-    case skipped(ExecutionSkipReason)
-
-    var hasPassed: Bool {
-        if case .passed = self { return true }
-        return false
-    }
-}
-
-/// Cosa fare della prova di esecuzione durante una nuova scansione.
-enum ExecutionPolicy: Equatable, Sendable {
-    /// Esegui la prova se la memoria eseguibile è disponibile.
-    case run
-    /// La prova è già riuscita in questo processo: riusa l'esito (il JIT non si disattiva
-    /// finché il processo vive), senza eseguire di nuovo codice.
-    case reuse(ExecutionProbe)
-    /// Prova sospesa dopo un'interruzione.
-    case blocked
 }
 
 // MARK: - Ambiente
@@ -173,80 +121,69 @@ struct JITEnvironment: Equatable, Sendable {
 
 // MARK: - Verdetto
 
+/// Stato del JIT, letto dal kernel e dalla firma. Nessuna prova esegue codice: su iOS 26,
+/// con le nuove protezioni della memoria, eseguire codice generato può far terminare l'app
+/// anche quando il JIT è attivo. Il flag `CS_DEBUGGED` è la fonte di verità usata dalle app
+/// che sfruttano il JIT.
 enum JITVerdict: String, Equatable, Sendable {
-    /// Codice generato a runtime eseguito con successo: JIT attivo e funzionante.
-    case verified
-    /// Memoria eseguibile concessa; esecuzione non verificata.
-    case enabled
-    /// Il processo risulta in debug ma il sistema nega la memoria eseguibile.
-    case restricted
-    /// Nessun JIT: memoria eseguibile negata e processo non in debug.
-    case disabled
-    /// Le prove non permettono una conclusione affidabile.
+    /// `CS_DEBUGGED` presente: un debugger si è collegato e il JIT è attivo.
+    case active
+    /// JIT spento, ma la firma include `get-task-allow`: si può attivare.
+    case ready
+    /// JIT spento e firma senza `get-task-allow`: nessun debugger può collegarsi.
+    case unavailable
+    /// Flag di firma non leggibili: nessun verdetto affidabile.
     case undetermined
 
-    var isJITAvailable: Bool { self == .verified || self == .enabled }
+    var isJITAvailable: Bool { self == .active }
+
+    /// `true` se ha senso chiedere a uno strumento esterno di attivare il JIT.
+    var canRequestActivation: Bool { self == .ready || self == .undetermined }
 
     var title: String {
         switch self {
-        case .verified: "JIT attivo"
-        case .enabled: "JIT attivo"
-        case .restricted: "JIT limitato"
-        case .disabled: "JIT non attivo"
+        case .active: "JIT attivo"
+        case .ready: "JIT non attivo"
+        case .unavailable: "JIT non attivabile"
         case .undetermined: "Stato non determinabile"
         }
     }
 
     var badge: String {
         switch self {
-        case .verified: "VERIFICATO"
-        case .enabled: "NON ESEGUITO"
-        case .restricted: "LIMITATO"
-        case .disabled: "SPENTO"
+        case .active: "ATTIVO"
+        case .ready: "PRONTO"
+        case .unavailable: "BLOCCATO"
         case .undetermined: "INCERTO"
         }
     }
 
     var detail: String {
         switch self {
-        case .verified:
-            "Scylla ha generato codice macchina a runtime, l'ha reso eseguibile e l'ha eseguito con il risultato atteso."
-        case .enabled:
-            "Il sistema concede memoria eseguibile, ma il codice di prova non è stato eseguito: il JIT è attivo con altissima probabilità."
-        case .restricted:
-            "Il processo è marcato come in debug (CS_DEBUGGED), ma il sistema rifiuta di rendere eseguibile la memoria. Su alcune combinazioni recenti di iOS e dispositivo collegare il debugger non basta."
-        case .disabled:
-            "La memoria eseguibile è negata e il processo non è mai stato collegato a un debugger. Scylla continua ad ascoltare e te lo dirà appena il JIT si attiva."
+        case .active:
+            "Il kernel ha segnato Scylla come processo in debug (CS_DEBUGGED): il JIT resta attivo finché l'app rimane aperta."
+        case .ready:
+            "La firma include get-task-allow, quindi il JIT si può attivare: tocca Attiva JIT e Scylla lo chiederà a StikDebug. Il verdetto si aggiorna da solo."
+        case .unavailable:
+            "La firma non include get-task-allow: nessun debugger può collegarsi. Reinstalla Scylla con una firma di sviluppo (SideStore, AltStore o Xcode la includono)."
         case .undetermined:
-            "Alcune letture non sono riuscite: le prove disponibili non bastano per un verdetto affidabile."
+            "Non è stato possibile leggere i flag di firma: lo stato del JIT non è verificabile."
         }
     }
 
-    /// Verdetto calcolato dagli esiti delle prove. La prova pratica (memoria ed esecuzione)
-    /// ha sempre la precedenza sugli indizi (flag e entitlement).
-    static func evaluate(
-        codeSigning: Reading<CodeSigningFlags>,
-        writeThenExecute: MemoryProbe,
-        mapJIT: MemoryProbe,
-        execution: ExecutionProbe
-    ) -> JITVerdict {
-        let executableMemory = writeThenExecute.isAllowed || mapJIT.isAllowed
-        let debugged = codeSigning.value?.contains(.debugged)
-
-        if case .mismatch = execution { return .undetermined }
-        if executableMemory {
-            return execution.hasPassed ? .verified : .enabled
-        }
-        if debugged == true { return .restricted }
-        if case .denied = writeThenExecute { return .disabled }
-        if debugged == false { return .disabled }
-        return .undetermined
+    /// Verdetto dai flag del kernel e dall'entitlement `get-task-allow`.
+    /// Se l'entitlement non è leggibile si usa il flag `CS_GET_TASK_ALLOW` del kernel.
+    static func evaluate(codeSigning: Reading<CodeSigningFlags>, getTaskAllow: Reading<Bool>) -> JITVerdict {
+        guard let flags = codeSigning.value else { return .undetermined }
+        if flags.contains(.debugged) { return .active }
+        let debuggable = getTaskAllow.value ?? flags.contains(.getTaskAllow)
+        return debuggable ? .ready : .unavailable
     }
 }
 
 // MARK: - Istantanea
 
-/// Esito completo di una scansione JIT.
+/// Esito completo di un controllo JIT.
 struct JITSnapshot: Equatable, Sendable {
     let date: Date
     let environment: JITEnvironment
@@ -258,19 +195,9 @@ struct JITSnapshot: Equatable, Sendable {
     let getTaskAllow: Reading<Bool>
     /// Entitlement `dynamic-codesigning` nella firma (assente = false).
     let dynamicCodeSigning: Reading<Bool>
-    /// Pagina scrivibile resa eseguibile con `mprotect`.
-    let writeThenExecute: MemoryProbe
-    /// Pagina `MAP_JIT` scrivibile ed eseguibile.
-    let mapJIT: MemoryProbe
-    let execution: ExecutionProbe
 
     var verdict: JITVerdict {
-        JITVerdict.evaluate(
-            codeSigning: codeSigning,
-            writeThenExecute: writeThenExecute,
-            mapJIT: mapJIT,
-            execution: execution
-        )
+        JITVerdict.evaluate(codeSigning: codeSigning, getTaskAllow: getTaskAllow)
     }
 
     var isDebugged: Bool? { codeSigning.value?.contains(.debugged) }
@@ -289,40 +216,11 @@ enum JITText {
         return "\(names[code] ?? "errno \(code)") · \(message)"
     }
 
-    static func describe(_ probe: MemoryProbe) -> String {
-        switch probe {
-        case .allowed: "Concessa"
-        case .denied(let code): "Negata (\(errnoDescription(code)))"
-        case .allocationFailed(let code): "Pagina non allocata (\(errnoDescription(code)))"
-        }
-    }
-
-    static func describe(_ probe: ExecutionProbe) -> String {
-        switch probe {
-        case .passed(let expected):
-            "Eseguito: restituito \(hex(expected)) come atteso"
-        case .mismatch(let expected, let returned):
-            "Eseguito ma ha restituito \(hex(returned)) invece di \(hex(expected))"
-        case .skipped(let reason):
-            switch reason {
-            case .noExecutableMemory: "Non eseguito: memoria eseguibile negata"
-            case .blockedAfterInterruption: "Sospeso: una prova precedente è stata interrotta"
-            case .unsupportedArchitecture: "Non eseguito: architettura non supportata"
-            case .missingCacheFlush: "Non eseguito: sincronizzazione della cache non disponibile"
-            case .sentinelUnavailable: "Non eseguito: impossibile registrare la prova in sicurezza"
-            }
-        }
-    }
-
     static func describe(_ reading: Reading<Bool>, yes: String = "Sì", no: String = "No") -> String {
         switch reading {
         case .value(let value): value ? yes : no
         case .unavailable(let reason): "Non leggibile (\(reason))"
         }
-    }
-
-    static func hex(_ value: Int32) -> String {
-        "0x" + String(UInt32(bitPattern: value), radix: 16, uppercase: true)
     }
 
     /// Rapporto testuale completo, da condividere o allegare a una segnalazione.
@@ -357,9 +255,6 @@ enum JITText {
             "Debugger collegato ora (P_TRACED): \(describe(snapshot.debuggerAttached))",
             "get-task-allow: \(describe(snapshot.getTaskAllow, yes: "Presente", no: "Assente"))",
             "dynamic-codesigning: \(describe(snapshot.dynamicCodeSigning, yes: "Presente", no: "Assente"))",
-            "Memoria RW → RX (mprotect): \(describe(snapshot.writeThenExecute))",
-            "Memoria MAP_JIT RWX: \(describe(snapshot.mapJIT))",
-            "Esecuzione codice generato: \(describe(snapshot.execution))",
         ]
         return lines.joined(separator: "\n")
     }

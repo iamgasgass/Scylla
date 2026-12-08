@@ -2,91 +2,40 @@ import XCTest
 @testable import Scylla
 
 final class JITVerdictTests: XCTestCase {
-    private let debugged = Reading<CodeSigningFlags>.value([.valid, .getTaskAllow, .debugged])
-    private let notDebugged = Reading<CodeSigningFlags>.value([.valid, .getTaskAllow])
-
-    func testExecutedCodeIsVerified() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: debugged,
-            writeThenExecute: .allowed,
-            mapJIT: .denied(errno: EPERM),
-            execution: .passed(expected: 0x1234)
-        )
-        XCTAssertEqual(verdict, .verified)
-        XCTAssertTrue(verdict.isJITAvailable)
+    private func verdict(_ flags: CodeSigningFlags, getTaskAllow: Reading<Bool> = .value(true)) -> JITVerdict {
+        JITVerdict.evaluate(codeSigning: .value(flags), getTaskAllow: getTaskAllow)
     }
 
-    func testExecutableMemoryWithoutExecutionIsEnabled() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: debugged,
-            writeThenExecute: .allowed,
-            mapJIT: .denied(errno: EPERM),
-            execution: .skipped(.blockedAfterInterruption)
-        )
-        XCTAssertEqual(verdict, .enabled)
-        XCTAssertTrue(verdict.isJITAvailable)
+    func testDebuggedProcessIsActive() {
+        XCTAssertEqual(verdict([.valid, .getTaskAllow, .debugged]), .active)
+        XCTAssertTrue(JITVerdict.active.isJITAvailable)
+        XCTAssertFalse(JITVerdict.active.canRequestActivation)
     }
 
-    func testDebuggedButMemoryDeniedIsRestricted() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: debugged,
-            writeThenExecute: .denied(errno: EPERM),
-            mapJIT: .denied(errno: EPERM),
-            execution: .skipped(.noExecutableMemory)
-        )
-        XCTAssertEqual(verdict, .restricted)
-        XCTAssertFalse(verdict.isJITAvailable)
+    func testDebuggedWinsEvenWithoutEntitlementReading() {
+        XCTAssertEqual(verdict([.valid, .debugged], getTaskAllow: .unavailable("errore")), .active)
     }
 
-    func testNoDebuggerAndMemoryDeniedIsDisabled() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: notDebugged,
-            writeThenExecute: .denied(errno: EPERM),
-            mapJIT: .denied(errno: EPERM),
-            execution: .skipped(.noExecutableMemory)
-        )
-        XCTAssertEqual(verdict, .disabled)
+    func testNotDebuggedWithGetTaskAllowIsReady() {
+        XCTAssertEqual(verdict([.valid, .getTaskAllow]), .ready)
+        XCTAssertFalse(JITVerdict.ready.isJITAvailable)
+        XCTAssertTrue(JITVerdict.ready.canRequestActivation)
     }
 
-    func testPracticalProofWinsOverMissingFlags() {
-        // Flag illeggibili ma memoria eseguibile concessa ed esecuzione riuscita: JIT verificato.
-        let verdict = JITVerdict.evaluate(
-            codeSigning: .unavailable("test"),
-            writeThenExecute: .allowed,
-            mapJIT: .denied(errno: EPERM),
-            execution: .passed(expected: 0x100)
-        )
-        XCTAssertEqual(verdict, .verified)
+    func testNotDebuggedWithoutGetTaskAllowIsUnavailable() {
+        XCTAssertEqual(verdict([.valid], getTaskAllow: .value(false)), .unavailable)
+        XCTAssertFalse(JITVerdict.unavailable.canRequestActivation)
     }
 
-    func testMapJITAloneCountsAsExecutableMemory() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: notDebugged,
-            writeThenExecute: .denied(errno: EPERM),
-            mapJIT: .allowed,
-            execution: .skipped(.noExecutableMemory)
-        )
-        XCTAssertEqual(verdict, .enabled)
+    func testKernelFlagIsUsedWhenEntitlementIsUnreadable() {
+        XCTAssertEqual(verdict([.valid, .getTaskAllow], getTaskAllow: .unavailable("errore")), .ready)
+        XCTAssertEqual(verdict([.valid], getTaskAllow: .unavailable("errore")), .unavailable)
     }
 
-    func testWrongReturnValueIsNeverReportedAsActive() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: debugged,
-            writeThenExecute: .allowed,
-            mapJIT: .denied(errno: EPERM),
-            execution: .mismatch(expected: 0x100, returned: 0x200)
-        )
-        XCTAssertEqual(verdict, .undetermined)
-    }
-
-    func testAllocationFailureWithoutFlagsIsUndetermined() {
-        let verdict = JITVerdict.evaluate(
-            codeSigning: .unavailable("test"),
-            writeThenExecute: .allocationFailed(errno: ENOMEM),
-            mapJIT: .denied(errno: EPERM),
-            execution: .skipped(.noExecutableMemory)
-        )
-        XCTAssertEqual(verdict, .undetermined)
+    func testUnreadableFlagsAreUndetermined() {
+        let result = JITVerdict.evaluate(codeSigning: .unavailable("csops"), getTaskAllow: .value(true))
+        XCTAssertEqual(result, .undetermined)
+        XCTAssertTrue(result.canRequestActivation)
     }
 }
 
@@ -120,71 +69,55 @@ final class CodeSigningFlagsTests: XCTestCase {
     }
 }
 
-final class GeneratedCodeTests: XCTestCase {
-    func testARM64EncodingIsMovzAndRet() {
-        // MOVZ W0, #0x2A = 0x52800540 ; RET = 0xD65F03C0 (little-endian)
-        XCTAssertEqual(GeneratedCode.arm64Bytes(returning: 0x2A), [0x40, 0x05, 0x80, 0x52, 0xC0, 0x03, 0x5F, 0xD6])
-        // MOVZ W0, #0x7FFF = 0x528FFFE0
-        XCTAssertEqual(GeneratedCode.arm64Bytes(returning: 0x7FFF), [0xE0, 0xFF, 0x8F, 0x52, 0xC0, 0x03, 0x5F, 0xD6])
+final class JITActivationTests: XCTestCase {
+    /// Il formato deve coincidere con quello letto da StikDebug in `handleExternalURL`:
+    /// host `enable-jit`, parametri `bundle-id` e `pid`.
+    func testRequestURLMatchesStikDebugFormat() throws {
+        let url = try XCTUnwrap(JITActivation.requestURL(bundleID: "com.iamgasgass.scylla", processID: 4321))
+        XCTAssertEqual(url.absoluteString, "stikdebug://enable-jit?bundle-id=com.iamgasgass.scylla&pid=4321")
+
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.scheme, "stikdebug")
+        XCTAssertEqual(url.host()?.lowercased(), "enable-jit")
+        let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value) })
+        XCTAssertEqual(items["bundle-id"], "com.iamgasgass.scylla")
+        XCTAssertEqual(items["pid"], "4321")
     }
 
-    func testX86EncodingIsMovEaxAndRet() {
-        XCTAssertEqual(GeneratedCode.x86_64Bytes(returning: 0x1234), [0xB8, 0x34, 0x12, 0x00, 0x00, 0xC3])
-    }
-
-    func testLengthCoversEveryEncoding() {
-        XCTAssertGreaterThanOrEqual(GeneratedCode.length, GeneratedCode.arm64Bytes(returning: 1).count)
-        XCTAssertGreaterThanOrEqual(GeneratedCode.length, GeneratedCode.x86_64Bytes(returning: 1).count)
+    func testCurrentProcessRequestUsesOwnPID() throws {
+        let url = try XCTUnwrap(JITActivation.requestURLForCurrentProcess())
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let pid = components.queryItems?.first { $0.name == "pid" }?.value
+        XCTAssertEqual(pid, String(ProcessInfo.processInfo.processIdentifier))
     }
 }
 
 final class JITDetectorLiveTests: XCTestCase {
-    func testLiveSnapshotIsInternallyConsistent() {
-        let snapshot = JITDetector.snapshot(policy: .run)
-
+    func testLiveSnapshotIsReadable() {
+        let snapshot = JITDetector.snapshot()
         XCTAssertGreaterThan(snapshot.environment.pageSize, 0)
         XCTAssertEqual(snapshot.environment.processID, getpid())
         if case .unavailable(let reason) = snapshot.codeSigning {
             XCTFail("csops dovrebbe essere leggibile: \(reason)")
         }
-        // L'esecuzione può riuscire solo se il sistema ha concesso la memoria eseguibile.
-        if snapshot.execution.hasPassed {
-            XCTAssertTrue(snapshot.writeThenExecute.isAllowed)
-        }
-        if !snapshot.writeThenExecute.isAllowed {
-            XCTAssertEqual(snapshot.execution, .skipped(.noExecutableMemory))
-        }
-        // La sentinella non deve mai sopravvivere a una prova conclusa.
-        XCTAssertFalse(FileManager.default.fileExists(atPath: ExecutionSentinel.url.path(percentEncoded: false)))
+        XCTAssertNotEqual(snapshot.verdict, .undetermined)
     }
 
-    func testReusedExecutionIsNotRunAgain() {
-        let previous = ExecutionProbe.passed(expected: 0x4242)
-        let snapshot = JITDetector.snapshot(policy: .reuse(previous))
-        if snapshot.writeThenExecute.isAllowed {
-            XCTAssertEqual(snapshot.execution, previous)
+    /// Un controllo legge soltanto: ripeterlo non cambia nulla nel processo.
+    func testRepeatedChecksHaveNoSideEffects() {
+        let first = JITDetector.snapshot()
+        for _ in 0..<20 {
+            let next = JITDetector.snapshot()
+            XCTAssertEqual(next.codeSigning, first.codeSigning)
+            XCTAssertEqual(next.verdict, first.verdict)
         }
     }
 
-    func testBlockedPolicyNeverExecutes() {
-        let snapshot = JITDetector.snapshot(policy: .blocked)
-        XCTAssertFalse(snapshot.execution.hasPassed)
-    }
-
-    func testLeftoverSentinelFromAnotherProcessIsDetectedOnce() throws {
-        let url = ExecutionSentinel.url
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("999999".utf8).write(to: url, options: .atomic)
-
-        XCTAssertTrue(ExecutionSentinel.consumeLeftover())
-        XCTAssertFalse(ExecutionSentinel.consumeLeftover(), "La sentinella va rimossa alla prima lettura")
-    }
-
-    func testReportMentionsVerdictAndEveryProbe() {
-        let snapshot = JITDetector.snapshot(policy: .blocked)
+    func testReportMentionsVerdictAndEveryCheck() {
+        let snapshot = JITDetector.snapshot()
         let report = JITText.report(for: snapshot, revealDate: nil)
         XCTAssertTrue(report.contains(snapshot.verdict.title))
-        for label in ["CS_DEBUGGED", "P_TRACED", "get-task-allow", "dynamic-codesigning", "mprotect", "MAP_JIT", "Esecuzione"] {
+        for label in ["CS_DEBUGGED", "P_TRACED", "get-task-allow", "dynamic-codesigning"] {
             XCTAssertTrue(report.contains(label), "Manca \(label) nel rapporto")
         }
     }

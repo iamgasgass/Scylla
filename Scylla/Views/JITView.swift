@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Schermata del rilevatore JIT: verdetto in evidenza, prove una per una, flag di firma,
-/// ambiente e istruzioni. Tutto si aggiorna da solo grazie a `JITMonitor`.
+/// Schermata del JIT: verdetto in evidenza con il pulsante «Attiva JIT», controlli uno per uno,
+/// flag di firma, ambiente e istruzioni. Tutto si aggiorna da solo grazie a `JITMonitor`.
 struct JITView: View {
     @Environment(JITMonitor.self) private var monitor
     @State private var showAllFlags = false
@@ -17,10 +17,6 @@ struct JITView: View {
                         header
 
                         JITHeroCard()
-
-                        if monitor.isExecutionBlocked {
-                            executionBlockedCard
-                        }
 
                         if let snapshot = monitor.snapshot {
                             probesSection(snapshot)
@@ -44,9 +40,8 @@ struct JITView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         ShareLink(item: JITText.report(for: snapshot, revealDate: monitor.revealDate)) {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.title3)
                         }
-                        .buttonStyle(.glass)
+                        .scyllaToolbarButton()
                         .accessibilityLabel("Condividi il rapporto JIT")
                     }
                 }
@@ -74,7 +69,7 @@ struct JITView: View {
                 .font(.system(size: 35, weight: .bold, design: .rounded))
                 .tracking(-1.5)
 
-            Text("Il JIT, rivelato da solo nell'istante in cui si accende.")
+            Text("Il JIT, attivato con un tocco e rivelato nell'istante in cui si accende.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -82,39 +77,13 @@ struct JITView: View {
         .padding(.top, 8)
     }
 
-    // MARK: Prova sospesa
-
-    private var executionBlockedCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Verifica di esecuzione sospesa", systemImage: "exclamationmark.octagon.fill")
-                .font(.headline)
-                .foregroundStyle(.orange)
-            Text(monitor.recoveredFromInterruptedExecution
-                 ? "L'ultima volta l'app è stata chiusa mentre eseguiva il codice di prova. Per sicurezza Scylla non lo riesegue: le altre prove continuano a funzionare."
-                 : "La verifica di esecuzione è sospesa dopo un'interruzione precedente. Le altre prove continuano a funzionare.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                monitor.unblockExecution()
-            } label: {
-                Label("Riabilita la verifica", systemImage: "arrow.counterclockwise")
-                    .font(.subheadline.weight(.semibold))
-            }
-            .buttonStyle(.glass)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(0.08)), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-
-    // MARK: Prove
+    // MARK: Controlli
 
     private func probesSection(_ snapshot: JITSnapshot) -> some View {
         let items = JITProbeItem.items(for: snapshot)
         let passed = items.filter { $0.tone == .pass }.count
         return VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("Prove", trailing: "\(passed)/\(items.count) positive")
+            sectionTitle("Controlli", trailing: "\(passed)/\(items.count) positivi")
 
             GlassEffectContainer(spacing: 12) {
                 VStack(spacing: 10) {
@@ -148,9 +117,8 @@ struct JITView: View {
                     } label: {
                         Label(showAllFlags ? "Mostra solo i flag attivi" : "Mostra tutti i flag",
                               systemImage: showAllFlags ? "line.3.horizontal.decrease" : "list.bullet")
-                            .font(.caption.weight(.medium))
                     }
-                    .buttonStyle(.glass)
+                    .scyllaGlassButton()
                 case .unavailable(let reason):
                     Label("Flag non leggibili: \(reason)", systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
@@ -247,9 +215,9 @@ struct JITView: View {
             sectionTitle("Come si attiva il JIT", trailing: nil)
 
             VStack(alignment: .leading, spacing: 14) {
-                guidanceStep(1, "Firma con get-task-allow", "Serve una firma di sviluppo che includa get-task-allow: senza, nessun debugger può collegarsi. Scylla lo verifica nella prova dedicata.")
-                guidanceStep(2, "Collega un debugger a Scylla", "Usa lo strumento che preferisci (ad esempio StikDebug, SideJITServer o Xcode) e scegli Scylla come app da attivare.")
-                guidanceStep(3, "Non devi fare altro", "Lascia Scylla aperta o tornaci: il rilevamento è automatico, il verdetto si aggiorna da solo e una vibrazione ti avvisa.")
+                guidanceStep(1, "Firma con get-task-allow", "Installa Scylla con una firma di sviluppo (SideStore, AltStore o Xcode): senza get-task-allow nessun debugger può collegarsi. Scylla lo verifica nei controlli.")
+                guidanceStep(2, "Prepara StikDebug", "Installa StikDebug, importa il file di abbinamento e attiva la VPN locale: è il debugger sul dispositivo che accende il JIT, lo stesso usato da Husk.")
+                guidanceStep(3, "Tocca Attiva JIT", "Scylla chiede a StikDebug di collegarsi al proprio processo. Conferma in StikDebug e torna qui: il verdetto passa a JIT attivo da solo e una vibrazione te lo conferma.")
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -307,7 +275,7 @@ struct JITView: View {
             Label("Solo locale · Nessuna telemetria", systemImage: "hand.raised.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("Le prove leggono i flag di firma del processo, chiedono al sistema una pagina di memoria eseguibile e, solo se concessa, eseguono una funzione di due istruzioni che restituisce un valore casuale. Nulla lascia il dispositivo.")
+            Text("I controlli leggono soltanto i flag di firma del kernel e gli entitlement: nessun codice viene generato o eseguito, quindi non possono far chiudere l'app. L'attivazione avviene tramite StikDebug, sul dispositivo: nulla viene inviato in rete.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)

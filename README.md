@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="Design/Readme/icon.png" width="168" alt="Icona di Scylla: due teste di drago marino che emergono dal mare attorno a un fulmine">
+<img src="Design/Readme/icon.png" width="168" alt="Icona di Scylla: un drago marino verde acqua emerge dalle onde avvolto attorno a un fulmine">
 
 # Scylla
 
-**Il JIT, rivelato da solo nell'istante in cui si accende.**<br>
-Rilevatore JIT automatico e lettore degli entitlement firmati per iOS, in SwiftUI con Liquid Glass.
+**Il JIT, attivato con un tocco e rivelato nell'istante in cui si accende.**<br>
+Attivazione e rilevamento automatico del JIT e lettore degli entitlement firmati per iOS, in SwiftUI con Liquid Glass.
 
 [![Build](https://github.com/iamgasgass/Gass-iManager/actions/workflows/build.yml/badge.svg)](https://github.com/iamgasgass/Gass-iManager/actions/workflows/build.yml)
 [![Platform](https://img.shields.io/badge/platform-iOS%2026%2B-000000?logo=apple&logoColor=white)](#requisiti)
@@ -41,60 +41,62 @@ Rilevatore JIT automatico e lettore degli entitlement firmati per iOS, in SwiftU
 
 | | |
 | --- | --- |
-| ⚡ **JIT automatico** | Scansione all'avvio, ascolto continuo in primo piano, ricontrollo immediato al ritorno nell'app, vibrazione quando il JIT si accende. |
-| 🔬 **Sette prove** | Flag di firma del kernel, debugger collegato, entitlement, memoria eseguibile, `MAP_JIT` ed esecuzione reale di codice generato a runtime. |
-| 🛡️ **Prova sicura** | L'esecuzione avviene solo dopo il permesso del kernel, una volta per avvio, protetta da una sentinella su disco contro i riavvii a ripetizione. |
-| 🧾 **Rapporto** | Rapporto testuale completo da condividere: verdetto, flag in esadecimale e decodificati, esito di ogni prova, modello e versione di iOS. |
+| ⚡ **Attiva JIT** | Un tocco chiede a [StikDebug](https://github.com/StikDebug/StikDebug) di collegare il debugger a Scylla, come fanno le app che usano il JIT (ad esempio Husk). |
+| 📡 **Rilevamento automatico** | Controllo all'avvio, ascolto continuo in primo piano, ricontrollo immediato al ritorno nell'app, vibrazione quando il JIT si accende. |
+| 🛡️ **Nessun crash** | I controlli leggono solo flag del kernel ed entitlement: nessun codice viene generato o eseguito. |
+| 🧾 **Rapporto** | Rapporto testuale completo da condividere: verdetto, flag in esadecimale e decodificati, esito di ogni controllo, modello e versione di iOS. |
 | 🔑 **Entitlement** | Catalogo di 75 chiavi note lette dalla firma, inclusa la categoria *JIT ed esecuzione*, con ricerca, filtri e valori copiabili. |
-| 🪟 **Liquid Glass** | Interfaccia SwiftUI nativa con `glassEffect` e `GlassEffectContainer` di iOS 26. |
+| 🪟 **Liquid Glass** | Interfaccia SwiftUI nativa con `glassEffect` e `GlassEffectContainer` di iOS 26, con un unico stile per tutti i pulsanti. |
 
 ## Rilevamento JIT
 
+### Attivare il JIT
+
+Su iOS un'app non può accendere il JIT da sola: serve un debugger che si colleghi al processo, così il kernel lo segna `CS_DEBUGGED`. Scylla usa lo stesso meccanismo delle app che sfruttano il JIT, come Husk, e delega il collegamento a [StikDebug](https://github.com/StikDebug/StikDebug), il debugger che gira sul dispositivo.
+
+1. Installa Scylla con una firma che includa `get-task-allow` (SideStore, AltStore o Xcode la aggiungono).
+2. Installa StikDebug, importa il file di abbinamento e attiva la VPN locale, come indicato nella sua guida.
+3. Nella scheda **JIT** tocca **Attiva JIT** e conferma in StikDebug.
+4. Torna su Scylla: il verdetto passa a **JIT attivo** da solo e una vibrazione lo conferma.
+
+Il pulsante apre l'URL che StikDebug accetta dalle altre app:
+
+```text
+stikdebug://enable-jit?bundle-id=com.iamgasgass.scylla&pid=<PID di Scylla>
+```
+
+Con `pid` StikDebug si collega al processo già aperto, senza riavviarlo. Se StikDebug non è installato, Scylla lo segnala e offre il link al progetto.
+
+### Rilevamento automatico
+
 Scylla non richiede di premere nulla:
 
-1. **all'avvio** esegue subito una scansione completa;
+1. **all'avvio** esegue subito un controllo completo;
 2. **in primo piano** ascolta in continuo, ogni secondo per i primi due minuti di ascolto e poi ogni tre, finché il JIT non risulta attivo;
-3. **al ritorno nell'app**, per esempio dopo aver usato lo strumento che collega il debugger, ricontrolla all'istante;
+3. **al ritorno nell'app**, per esempio da StikDebug, ricontrolla all'istante;
 4. **quando il JIT compare** la scheda si illumina, il simbolo rimbalza, una vibrazione conferma e l'istante del rilevamento viene registrato.
 
 Una volta attivo, il JIT resta tale finché il processo vive: l'ascolto si ferma da solo. Il rilevamento automatico si può disattivare dalla scheda **JIT**.
 
-### Le prove
+### I controlli
 
-Il verdetto non si basa mai su un solo indizio, e le prove pratiche hanno sempre la precedenza sugli indizi.
+Tutti i controlli **leggono soltanto**: nessuno alloca memoria eseguibile né esegue codice generato. Sui dispositivi con iOS 26 e le nuove protezioni della memoria, eseguire codice generato può far terminare l'app anche con il JIT attivo, quindi Scylla non lo fa mai.
 
-| Prova | Tecnica | Ruolo |
+| Controllo | Tecnica | Ruolo |
 | --- | --- | --- |
-| Processo in debug | `csops(CS_OPS_STATUS)` → `CS_DEBUGGED` | Indizio principale: il kernel imposta il flag quando un debugger si collega e non lo toglie più |
-| Memoria resa eseguibile | `mmap` RW → `mprotect` RX | **Prova decisiva**: una pagina appena scritta diventa eseguibile solo con il JIT attivo |
-| Codice generato eseguito | `MOVZ W0, #casuale` · `RET` | Conferma finale: una funzione nativa scritta a runtime restituisce il valore casuale atteso |
-| `get-task-allow` nella firma | entitlement | Prerequisito: senza questa chiave nessun debugger può collegarsi |
-| Debugger collegato ora | `sysctl` → `P_TRACED` | Informativo: molti strumenti si scollegano dopo aver attivato il JIT |
-| Regione `MAP_JIT` | `mmap` RWX con `MAP_JIT` | Informativo: richiede l'entitlement `dynamic-codesigning` |
+| Processo in debug | `csops(CS_OPS_STATUS)` → `CS_DEBUGGED` | **Fonte di verità**: il kernel imposta il flag quando un debugger si collega e non lo toglie più |
+| `get-task-allow` nella firma | entitlement (o flag `CS_GET_TASK_ALLOW`) | Prerequisito: senza questa chiave nessun debugger può collegarsi |
+| Debugger collegato ora | `sysctl` → `P_TRACED` | Informativo: StikDebug si scollega dopo aver attivato il JIT |
 | `dynamic-codesigning` | entitlement | Informativo: JIT senza debugger, riservato |
 
 ### Verdetti
 
 | Verdetto | Significato |
 | --- | --- |
-| 🟢 **JIT attivo · verificato** | Codice generato a runtime eseguito con il risultato atteso. |
-| 🟢 **JIT attivo · non eseguito** | Memoria eseguibile concessa; l'esecuzione non è stata effettuata (per esempio perché sospesa). |
-| 🟠 **JIT limitato** | `CS_DEBUGGED` presente ma il sistema nega la memoria eseguibile: su alcune combinazioni recenti di iOS e dispositivo collegare il debugger non basta. |
-| ⚪ **JIT non attivo** | Memoria eseguibile negata e processo mai collegato a un debugger. Scylla continua ad ascoltare. |
-| 🟡 **Stato non determinabile** | Letture fallite, oppure il codice eseguito ha restituito un valore diverso da quello atteso. Un risultato sbagliato non viene mai presentato come JIT attivo. |
-
-### Sicurezza della prova di esecuzione
-
-- Il codice viene eseguito **solo dopo** che il kernel ha concesso la protezione eseguibile, e **una sola volta per avvio**: le scansioni successive riusano l'esito.
-- La pagina rispetta W^X (prima scrivibile, poi eseguibile, mai entrambe) e la cache istruzioni viene sincronizzata con `sys_icache_invalidate` prima dell'esecuzione.
-- Subito prima dell'esecuzione viene scritta una **sentinella** su disco, rimossa subito dopo. Se l'app venisse chiusa durante l'esecuzione, al riavvio la prova resta **sospesa** finché non la riabiliti: un'esecuzione problematica non si ripete mai da sola.
-- I simboli di basso livello (`csops`, `sys_icache_invalidate`) sono risolti a runtime: se mancassero, la prova risulta non disponibile invece di impedire l'avvio.
-
-### Come attivare il JIT
-
-1. Firma l'app con `get-task-allow` (firma di sviluppo).
-2. Collega un debugger a Scylla con lo strumento che preferisci, per esempio StikDebug, SideJITServer o Xcode.
-3. Torna su Scylla: il resto è automatico.
+| 🟢 **JIT attivo** | `CS_DEBUGGED` presente: il JIT resta attivo finché l'app rimane aperta. |
+| ⚪ **JIT non attivo** · pronto | La firma include `get-task-allow`: tocca **Attiva JIT**. Scylla continua ad ascoltare. |
+| 🟠 **JIT non attivabile** | La firma non include `get-task-allow`: reinstalla Scylla con una firma di sviluppo. |
+| 🟡 **Stato non determinabile** | I flag di firma non sono leggibili. |
 
 ## Entitlement
 
@@ -172,15 +174,11 @@ Il workflow [`build.yml`](.github/workflows/build.yml) gira sul runner GitHub **
 <p align="center"><img src="Design/Readme/icon-variants.png" width="600" alt="Le tre varianti dell'icona: principale, scura e tinted"></p>
 <p align="center"><sub>Principale · Scura · Tinted</sub></p>
 
-Due delle teste di Scilla, draghi marini con corna, fauci aperte e lingua biforcuta, emergono dallo stretto e sprigionano un fulmine: il JIT. L'icona è disegnata in SVG e generata nelle tre varianti richieste da iOS: principale (RGB senza trasparenza, come richiede Apple), scura (sfondo trasparente, lo sfondo lo aggiunge il sistema) e tinted (scala di grigi).
+Un drago marino verde acqua, con creste viola, fauci aperte e lingua biforcuta, emerge dalle onde avvolto attorno a un fulmine: il JIT. Le tre varianti richieste da iOS sono generate dall'illustrazione sorgente [`Scylla-icon-source.jpg`](Design/Icon/Scylla-icon-source.jpg): principale (RGB senza trasparenza, come richiede Apple), scura (l'illustrazione nasce già su fondo scuro) e tinted (scala di grigi a contrasto esteso).
 
 ```bash
-cd Design/Icon
-python3 make_icon_svg.py main dark tinted     # main.svg, dark.svg, tinted.svg
-node render.js main.svg dark.svg tinted.svg   # PNG 1024×1024 (richiede Playwright)
+python3 Design/Icon/make_icons.py   # rigenera AppIcon, AppMark e le immagini del README (richiede Pillow)
 ```
-
-`AppIcon.svg`, `AppIcon-Dark.svg` e `AppIcon-Tinted.svg` sono le copie versionate; i PNG finali sono in [`AppIcon.appiconset`](Scylla/Resources/Assets.xcassets/AppIcon.appiconset).
 
 ## Struttura del progetto
 
@@ -188,18 +186,19 @@ node render.js main.svg dark.svg tinted.svg   # PNG 1024×1024 (richiede Playwri
 .
 ├── .github/workflows/build.yml       CI: Xcode più recente, IPA, verifiche, unit test
 ├── Design/
-│   ├── Icon/                         sorgenti SVG e generatore dell'icona
+│   ├── Icon/                         illustrazione sorgente e generatore dell'icona
 │   └── Readme/                       immagini di questo README
 ├── Scylla/
 │   ├── ScyllaApp.swift
 │   ├── Scylla.entitlements
 │   ├── Models/
 │   │   ├── EntitlementDefinition.swift
-│   │   └── JITModels.swift           flag di firma, esiti delle prove, verdetto, rapporto
+│   │   └── JITModels.swift           flag di firma, verdetto, rapporto
 │   ├── Services/
 │   │   ├── EntitlementCatalog.swift
 │   │   ├── EntitlementScanner.swift
-│   │   ├── JITDetector.swift         prove di basso livello
+│   │   ├── JITActivation.swift       richiesta di attivazione a StikDebug
+│   │   ├── JITDetector.swift         letture di basso livello (csops, sysctl)
 │   │   └── JITMonitor.swift          rilevamento automatico
 │   ├── Views/
 │   │   ├── RootView.swift            schede JIT ed Entitlement
@@ -208,11 +207,12 @@ node render.js main.svg dark.svg tinted.svg   # PNG 1024×1024 (richiede Playwri
 │   │   ├── EntitlementsView.swift
 │   │   ├── EntitlementRow.swift
 │   │   ├── AboutView.swift
+│   │   ├── GlassButtonStyle.swift    stile unico dei pulsanti Liquid Glass
 │   │   └── AppGlassBackground.swift
 │   └── Resources/Assets.xcassets     icona, logo, colore d'accento
 ├── ScyllaTests/
 │   ├── EntitlementCatalogTests.swift
-│   └── JITDetectorTests.swift        verdetti, flag, codifica macchina, prove reali, sentinella
+│   └── JITDetectorTests.swift        verdetti, flag, URL di attivazione, controlli reali
 ├── Scripts/generate-project.sh
 ├── project.yml                       definizione del progetto per XcodeGen
 └── LICENSE
