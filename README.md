@@ -7,7 +7,7 @@
 **Il JIT, attivato con un tocco e rivelato nell'istante in cui si accende.**<br>
 Attivazione e rilevamento automatico del JIT e lettore degli entitlement firmati per iOS, in SwiftUI con Liquid Glass.
 
-[![Build](https://github.com/iamgasgass/Gass-iManager/actions/workflows/build.yml/badge.svg)](https://github.com/iamgasgass/Gass-iManager/actions/workflows/build.yml)
+[![Build](https://github.com/iamgasgass/Scylla/actions/workflows/build.yml/badge.svg)](https://github.com/iamgasgass/Scylla/actions/workflows/build.yml)
 [![Platform](https://img.shields.io/badge/platform-iOS%2026%2B-000000?logo=apple&logoColor=white)](#requisiti)
 [![Devices](https://img.shields.io/badge/devices-iPhone%20%7C%20iPad-555555?logo=apple&logoColor=white)](#requisiti)
 [![Xcode](https://img.shields.io/badge/Xcode-27.2-147EFB?logo=xcode&logoColor=white)](#compilare)
@@ -120,7 +120,7 @@ Apple non offre alle app iOS un'API pubblica per enumerare ogni chiave possibile
 
 ## Installazione
 
-1. Apri la [pagina delle build](https://github.com/iamgasgass/Gass-iManager/actions/workflows/build.yml), scegli l'ultima esecuzione riuscita e scarica l'artefatto **Scylla-Unsigned-IPA**.
+1. Apri la [pagina delle build](https://github.com/iamgasgass/Scylla/actions/workflows/build.yml), scegli l'ultima esecuzione riuscita e scarica l'artefatto **Scylla-Unsigned-IPA**.
 2. Firma l'IPA con il tuo strumento di sideload. Per attivare il JIT la firma deve includere `get-task-allow`.
 3. Installa e apri Scylla.
 
